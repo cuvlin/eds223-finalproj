@@ -1,0 +1,199 @@
+
+# EDS 223 Final Project: The (not so) Great Texas Freeze Blog Post
+Class: EDS 223 \
+Author: [Calvin Fu](github.com/cuvlin) \
+Date: 02, December, 2026 \
+Github Repository: [Final Project Repository](https://github.com/cuvlin/eds223-finalproj.git)
+---
+
+![Power Lines Frozen in Texas, Febrary 2021](images/frozen_texas.webp)
+
+### Snowmageddon: Extreme Winter Storms in Texas
+As someone who has lived a stones throw away from a Southern California beach for basically my entire life, it is very hard for me to conecptualize a winter storm that brings more than a rough drizzle. People from Southern California, including me, have a very skewed perspective on the rest of the United States. When I think of the North East, I can only imagine  cold desolate cities. When I think of the Texas and the southwest, I think of a scorching desert full of scorpions and tumbleweeds blowing across long, straight highways. However, this priviledged perspective all changed for me in 2021 when I read about the horrible winter storms that were plaguing Texas.
+
+In February 2021, Texas faced its largest energy infrastructure failure in history. During the span of February 10-20, a series of three extreme winter storms rages across the entire state, leaving destruction in its wake. The worst of these three storms was called Winter Storm Uri, which occured from Febreary 13th to the 17th. Commonly known as "snowmageddon", Uri froze parts of Northern Mexico all the way north to parts of Canada. Uri was classified as a category 3 "major" winter storm. Uri was characterrized by 75 mph winds, -30 degree weather, several feet of snow, and most fatally, a series of violent tornadoes. These violent tornados reached wind speeds of up to 160 miles an hour, and costed the life of hundreds of Texas residents. Additionally, Uri and accompanying winter storms were responsible for upwards of 25 billion USD worth of damage ([Wikipedia 2026](https://en.wikipedia.org/wiki/February_13%E2%80%9317,_2021_North_American_winter_storm)). It is estimated that over 4 million Texans experienced blackouts due to this storm. Millions were left without food, water, or heat in some of the worst storms in Texas' history.
+
+Immediately follwing the incident, and after initial analysis, state officials claimed that the primary reason for the widespread blackout was due to wind turbines locking up due to freeze. However, after significantly more analysis, it was clear the infrastructurial problem ran much deeper than that. In the 90s, in order to deregulate its energy market and keep power prices down, Texas pulled themselves out of the two major national power grids. Therfore, when widespread power insfrastructure failure took place due to poor quality and oversight, they were left with no backup power from the surrounding states. Texas had set itself up fo failure without knowing-- and millions of Texans paid the price.
+
+### Research Question:
+> #### To what extent w
+
+
+### Loading in Data and Packages
+The following code loads in all the packages and data needed for this analysis
+```{r}
+#| output: false
+#| warning: false
+#| echo: false
+# Load in packages
+library(here)
+library(terra)
+library(sf)
+library(tmap)
+library(tidyverse)
+library(kableExtra)
+
+# Load in the Data
+pre_storm <- merge(
+  terra::rast(
+    '/Users/cuvlin/Documents/MEDS/eds223/eds223-hw4-how-did-it-snow-in-texas/data/VNP46A1/VNP46A1.A2021038.h08v05.001.2021039064328.tif'
+  ),
+  terra::rast(
+    '/Users/cuvlin/Documents/MEDS/eds223/eds223-hw4-how-did-it-snow-in-texas/data/VNP46A1/VNP46A1.A2021038.h08v06.001.2021039064329.tif'
+  )
+) # Scale factor to turn from datanumber into reflectance
+
+post_storm <- merge(
+  terra::rast(
+    '/Users/cuvlin/Documents/MEDS/eds223/eds223-hw4-how-did-it-snow-in-texas/data/VNP46A1/VNP46A1.A2021047.h08v05.001.2021048091106.tif'
+  ),
+  terra::rast(
+    '/Users/cuvlin/Documents/MEDS/eds223/eds223-hw4-how-did-it-snow-in-texas/data/VNP46A1/VNP46A1.A2021047.h08v06.001.2021048091105.tif'
+  )
+) # Scale factor to turn from datanumber into reflectance
+
+roads <- st_read(
+  '/Users/cuvlin/Documents/MEDS/eds223/eds223-hw4-how-did-it-snow-in-texas/data/gis_osm_roads_free_1.gpkg',
+  query = "SELECT * FROM gis_osm_roads_free_1 WHERE fclass='motorway'"
+)
+
+buildings <- st_read(
+  '/Users/cuvlin/Documents/MEDS/eds223/eds223-hw4-how-did-it-snow-in-texas/data/gis_osm_buildings_a_free_1.gpkg',
+  query = "SELECT *
+FROM gis_osm_buildings_a_free_1 WHERE (type IS NULL AND name IS NULL) OR type in ('residential', 'apartments', 'house', 'static_caravan', 'detached')"
+)
+```
+
+#### Reproject all objects to same CRS:
+We are working spatially so we need to make all the objects of the same crs.
+```{r}
+#| warning: false
+# Set desired crs
+print(same.crs(pre_storm, post_storm))
+crs <- crs(pre_storm)
+
+# Reproject all objects ot crs
+buildings <- st_transform(buildings, crs = crs)
+roads <- st_transform(roads, crs = crs)
+```
+
+#### Exploration of the Rasters
+In order to work with these rasters its important to know some more information about them. The following code is my exploration.
+```{r}
+# Band names
+names(pre_storm)
+# Check number of bands
+nlyr(pre_storm)
+```
+
+Visualizing the night lights before and after the storm:
+
+```{r}
+#| warning: false
+#| # Visualize the nigh lights side by side
+pre_map <- tm_shape(pre_storm) +
+  tm_raster(col.scale = tm_scale_continuous_log1p(values = "inferno")) +
+  tm_title('Night Lights Before Storm')
+post_map <- tm_shape(post_storm) +
+  tm_raster(col.scale = tm_scale_continuous_log1p(values = "inferno")) +
+  tm_title('Night Lights After Storm')
+tmap_arrange(pre_map, post_map, ncol = 2)
+```
+
+#### Creating blackout mask
+The following code creates the blackout mask. A change in night lights intensity is considered a blackout if the intensity drops more than 200 nW per cm^-2 sr^-2.
+```{r}
+#| output: false
+#| warning: false
+# Create raster of change in night lights
+delta_light <- pre_storm - post_storm
+
+# Reclassify difference raster using 200 as the threshold
+blackout_rcl <- matrix(
+  # reclassification matrix
+  c(-Inf, 200, NaN, 200, Inf, 1),
+  ncol = 3,
+  byrow = TRUE
+)
+blackout_mask <- as.factor(classify(delta_light, rcl = blackout_rcl)) # reclassification function
+
+# Vectorize the blackout mask
+blackout_vector <- st_as_sf(as.polygons(
+  blackout_mask,
+  aggregate = TRUE
+)) |>
+  st_make_valid()
+
+# Crop the blackout mask to the Houston area
+houston_bbox <- matrix(
+  c(
+    -96.5,
+    29,
+    -96.5,
+    30.5,
+    -94.5,
+    30.5,
+    -94.5,
+    29,
+    -96.5,
+    29
+  ),
+  ncol = 2,
+  byrow = TRUE
+) |>
+  list() |>
+  st_polygon() |>
+  st_sfc(crs = crs)
+
+blackout_cropped <- st_crop(blackout_vector, houston_bbox)
+
+# Reproject cropped blackout to EPSG:3083
+blackout_cropped <- st_transform(blackout_cropped, crs = 'EPSG:3083')
+```
+
+#### Exclude highways from the cropped blackout mask
+Highways experienced a lot of changes in their night light intensities that are not related to the storm. The following chunk of code removes all areas within 200m of a highway from the final blackout mask.
+
+```{r}
+#| output: false
+#| warning: false
+# Create shape with 200m buffer from all highways
+highways_buffer <- st_buffer(roads, dist = units::set_units(200, 'm')) |>
+  st_union()
+# Reproject to EPSG:3083
+highways_buffer <- st_transform(highways_buffer, crs = 'EPSG:3083')
+
+# Remove highway areas from the blackout vector
+blackout_hwy <- st_difference(blackout_cropped, highways_buffer)
+```
+
+#### Identify the number of homes likely impacted by blackouts
+The following chunk of codes will identify the number of homes affected by the blackouts by counting the number of homes that intersect with the blackout mask we created above.
+
+```{r}
+#| warning: false
+# Reproject homes to the texas CRS
+buildings <- st_transform(buildings, crs = 'EPSG:3083')
+# Find the number of homes in the blackout areas
+affected_homes <- st_intersection(buildings, blackout_hwy)
+affected_home_count <- affected_homes |> st_drop_geometry() |> nrow()
+
+print(c('Count of homes in the blackout area:', affected_home_count))
+```
+
+The following code creates a map of the affected homes in houston:
+```{r}
+#| warning: false
+# Map the homes in Houston that lost power
+tm_shape(affected_homes) +
+  tm_polygons(col = 'blue') +
+  tm_basemap('OpenTopoMap') +
+  tm_title("Map of all homes in Houston that experienced the blackout")
+```
+
+
+#### Houston, we have a problem...
+In the code chunk above, I identified all the houses that fell in the blackout region we created. We counted the total number of houses that fell in this region, and it turns out there were approximately 322146 homes affected. With regard to the residents of houston, this is a really large scale outage. Over 300,000 homes may account for millions of peope that were left powerless in below zero temperatures. Its clear that this outage was widespread, and hopefully gave light to fundamental issues in the city infrastructure. With strong El Nino storms yet to come, its important to understand the magnitude of the these effects. \
+The main limitation of this study is that we are using remotelys ensed night light data, which is not a direct source of information on whether a home lost power. It is a proxy dataset.
+
+
