@@ -23,7 +23,15 @@ Immediately following the incident, and after initial analysis, state officials 
 
 We just discussed the widespread effects that the winter storms had on all of Texas; however, with a study area that large its hard to think about how this storm may have affected individual homes. One really important topic for me, when applying environmental justice principles to geospatial analysis, is looking at pixels as more than just values. To me, it is important to understand the people that are living on the land that we are analyzing. Therefore, scaling down our data and looking at just the Houston area will allow us to visualize each affected home with much more detail.
 
-### Analysis
+### Data:
+For this analysis, we are using three different data sources:
+- **Night lights:** VIIRS VNP46A1 tiles h08v05 and h08v06 from NASA's LAADS DAAC.
+- **Roads and homes:** OpenStreetMap highways and buildings for the Houston area, downloaded from Geofabrik.
+- **Census data:** 2019 American Community Survey (5-year) tract data for Texas.
+The night lights dataset is remotely sensed satellite imagery. This exact dataset will allow us to look at the extent of city lights within Texas. This will be very helpful with visualizing the extent of the blackout. The roads, homes, and census data all are vector data. The roads and homes dataset contains geometries for all the roads and buildings within Texas. We filtered them down to just highways and houses so that we can later on quantify the amount of homes that were affected by the blackout. The census data contains general socioeconomic and demographic data for each census tract in Texas. This will allow us to look deeper into the context of the homes in the blackout region of Houston.
+
+### Analysis:
+Before quantifying the number of homes that were affected by the blackout, it is really important to visualize the extent of the blackout. For this we are going to use the NASA VIIRS night lights data to look at the spatial extent of night lights both before and after Winter Storm Uri. The before image is from February 7th, and the after image is from February 16th. These were the only two images that we could gather that had a small enough cloud cover for visual and spatial analysis.
 
 ### Loading in Data and Packages
 
@@ -77,7 +85,9 @@ FROM gis_osm_buildings_a_free_1 WHERE (type IS NULL AND name IS NULL) OR type in
 We are working spatially so we need to make all the objects of the same crs.
 
 ```{r}
+#| output: false
 #| warning: false
+#| echo: false
 # Set desired crs
 print(same.crs(pre_storm, post_storm))
 crs <- crs(pre_storm)
