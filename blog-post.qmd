@@ -219,11 +219,11 @@ hwy_map <- tm_shape(blackout_hwy) +
 tmap_arrange(blackout_map, hwy_map, ncol = 2)
 ```
 
-Side by side, t 
+Looking at these maps side by side, it is very clear that removing the highways was necessary. On the blackout mask without the highway, we can clearly see how keeping the highway in would make out final output seem like there was far more homes that lost power than there truly was. Now that we have a clean geometry for the region of the map where homes experienced blackouts, we can plot out homes geometry to see exactly what homes were affected, and how many there were
 
 #### Identify the number of homes likely impacted by blackouts
 
-The following chunk of codes will identify the number of homes affected by the blackouts by counting the number of homes that intersect with the blackout mask we created above.
+As we just mentioned, we can use our homes geometries to count how many homes fall inside the "blackout" region that we created. The following chunk of code solves for how many individual houses falls within the blackout region:
 
 ```{r}
 #| warning: false
@@ -232,11 +232,11 @@ buildings <- st_transform(buildings, crs = 'EPSG:3083')
 # Find the number of homes in the blackout areas
 affected_homes <- st_intersection(buildings, blackout_hwy)
 affected_home_count <- affected_homes |> st_drop_geometry() |> nrow()
-
-print(c('Count of homes in the blackout area:', affected_home_count))
 ```
 
-The following code creates a map of the affected homes in houston:
+According to the `affected_home_count` variable, there are approximately **322,146 homes** that experienced the blackout. Now lets see a visualization of where those homes fall within Houston.
+
+The following code creates a map of the affected homes in Houston:
 
 ```{r}
 #| warning: false
@@ -247,7 +247,14 @@ tm_shape(affected_homes) +
   tm_title("Map of all homes in Houston that experienced the blackout")
 ```
 
-#### Houston, we have a problem...
+## Houston, we have a problem...
 
-In the code chunk above, I identified all the houses that fell in the blackout region we created. We counted the total number of houses that fell in this region, and it turns out there were approximately 322146 homes affected. With regard to the residents of houston, this is a really large scale outage. Over 300,000 homes may account for millions of peope that were left powerless in below zero temperatures. Its clear that this outage was widespread, and hopefully gave light to fundamental issues in the city infrastructure. With strong El Nino storms yet to come, its important to understand the magnitude of the these effects.\
-The main limitation of this study is that we are using remotelys ensed night light data, which is not a direct source of information on whether a home lost power. It is a proxy dataset.
+Over 300,000 homes is no joke. If we account for there being at least three people in each home, that is over 1 million people that were left without power during one of the coldest storms of all time. And that is just in the Houston area. This storm plagued far more than just this area. As described in the about section, this storm raged from Mexico all the way to Canada. Who knows how many millions of people truly were left helpless?
+
+I briefly mentioned it earlier, but this case study is one that really benefits from the application of environmental justice principles. Our case study stops at just analyzing the spatial distribution of the homes that were affected, but it fails to encapsulate the type of people that were affected. Texas has a huge Hispanic population that is systematically marginalized. In high ethnic communities, resources are much harder to come by. One way we could take this study deeper would be to look at socioeconomic census data and visualize how the affected homes correlate to areas of environmental stress.
+
+#### Limitations:
+
+When using remote sensing data, it is really important to keep in mind that all of our "data" is a proxy– it is not ground truth. We estimate the number and spatial distributions of homes from night light data. As we mentioned earlier, the spatial resolution (size of each pixel) of this dataset is almost a full square kilometer. That leaves a huge margin of error for how many homes are actually encapsulated by the blackout mask.
+
+#### References
