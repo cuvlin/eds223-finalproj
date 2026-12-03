@@ -18,7 +18,7 @@ The analysis:
 - removes areas within 200 m of highways, so road lighting isn't counted as homes
 - counts the OpenStreetMap homes inside the blackout area, about **322,000 homes** in the Houston area
 
-📖 **Read the blog post:** [The (Not So) Great Texas Freeze](https://cuvlin.github.io/posts/2026-12-02-texas-freeze/)
+**Read the blog post:** [The (Not So) Great Texas Freeze](https://cuvlin.github.io/posts/2026-12-02-texas-freeze/)
 
 ## Repository structure
 
@@ -43,26 +43,6 @@ The `data/` folder is listed in `.gitignore`, so the data is **not included in t
 | Census tracts: 2019 ACS 5-year, Texas | [U.S. Census Bureau](https://www.census.gov/geographies/mapping-files/time-series/geo/tiger-data.html) | `data/ACS_2019_5YR_TRACT_48_TEXAS.gdb` |
 
 The ACS data is described in the blog post as context for future work but isn't used in the current code.
-
-> **Note:** `blog-post.qmd` reads the data with full paths on my computer (`/Users/cuvlin/Documents/MEDS/eds223/eds223-finalproj/data/...`). To run it on another machine, change those paths to point at your own `data/` folder, for example `here::here("data", "gis_osm_roads_free_1.gpkg")`.
-
-## How to reproduce
-
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/cuvlin/eds223-finalproj.git
-   ```
-2. Download the data into `data/` as described above and update the file paths in `blog-post.qmd`.
-3. Install the R packages used. The maps use the tmap v4 syntax:
-   ```r
-   install.packages(c("here", "terra", "sf", "tmap", "tidyverse", "kableExtra"))
-   ```
-4. Render the post:
-   ```bash
-   quarto render blog-post.qmd
-   ```
-
-The building data is large, so rendering can take 30 minutes or more.
 
 ## Author
 
