@@ -186,20 +186,26 @@ blackout_cropped <- st_transform(blackout_cropped, crs = 'EPSG:3083')
 
 # Visualize the blackout mask night lights data
 blackout_map <- tm_shape(blackout_cropped) +
-  tm_polygons(col = 'cornflowerblue')) +
+  tm_polygons(col = 'cornflowerblue') +
   tm_title('Blackout Mask') +
   tm_layout(frame = FALSE) +
   tm_legend_hide() +
+  tm_scalebar(position = c("left", "bottom")) +
+  tm_compass(type = "arrow", position = c("right", "top")) +
   tm_basemap("Esri.WorldGrayCanvas")
 cropped_lights_map <- tm_shape(lights_cropped) +
   tm_raster(col.scale = tm_scale_continuous_log1p(values = "inferno")) +
   tm_title('Houston Night Lights After Storm (2/16)') +
   tm_layout(frame = FALSE) +
   tm_legend_hide()
-tmap_arrange(cropped_lights_map, blackout_map, ncol = 2) +
-  tm_title('Night Lights vs. Blackout Coverage')
-
 ```
+
+```{r}
+#| label: fig-blackout
+#| fig-cap: "Houston night lights after the February 2021 storm (left) and the resulting blackout mask (right)."
+tmap_arrange(cropped_lights_map, blackout_map, ncol = 2)
+```
+
 
 #### Exclude highways from the cropped blackout mask
 
@@ -216,7 +222,7 @@ highways_buffer <- st_buffer(roads, dist = units::set_units(200, 'm')) |>
 highways_buffer <- st_transform(highways_buffer, crs = 'EPSG:3083')
 
 # Remove highway areas from the blackout vector
-blackout_hwy <- st_difference(blackout_cropped, highways_buffer) |> st_union()
+blackout_hwy <- st_difference(blackout_cropped, highways_buffer)
 
 # Visualize the blackout mask night lights data
 blackout_map <- tm_shape(blackout_cropped) +
@@ -224,15 +230,23 @@ blackout_map <- tm_shape(blackout_cropped) +
   tm_title('Blackout Mask') +
   tm_layout(frame = FALSE) +
   tm_legend_hide() +
+  tm_scalebar(position = c("left", "bottom")) +
+  tm_compass(type = "arrow", position = c("right", "top")) +
   tm_basemap("Esri.WorldGrayCanvas")
 hwy_map <- tm_shape(blackout_hwy) +
   tm_polygons(col = 'cornflowerblue') +
   tm_title('Blackout Mask Without Highways') +
   tm_layout(frame = FALSE) +
   tm_legend_hide() +
+  tm_scalebar(position = c("left", "bottom")) +
+  tm_compass(type = "arrow", position = c("right", "top")) +
   tm_basemap("Esri.WorldGrayCanvas")
-tmap_arrange(blackout_map, hwy_map, ncol = 2) +
-  tm_title("Blackout Map With and Without Highways")
+```
+
+```{r}
+#| label: fig-blackout_hwy
+#| fig-cap: "Blackout Region With Highways (left) vs. Blackout Region Without Highways (right)"
+tmap_arrange(blackout_map, hwy_map, ncol = 2)
 ```
 
 Looking at these maps side by side, it is very clear that removing the highways was necessary. On the blackout mask without the highway, we can clearly see how keeping the highway in would make out final output seem like there was far more homes that lost power than there truly was. Now that we have a clean geometry for the region of the map where homes experienced blackouts, we can plot out homes geometry to see exactly what homes were affected, and how many there were
@@ -245,14 +259,14 @@ As we just mentioned, we can use our homes geometries to count how many homes fa
 #| code_fold: true
 #| code-summary: "Show the code"
 #| warning: false
-# Reproject homes to the texas CRS
-buildings <- st_transform(buildings, crs = 'EPSG:3083')
+# Reproject homes to the texas CRS, turn into centroid
+buildings <- st_transform(buildings, crs = 'EPSG:3083') |> st_centroid()
 # Find the number of homes in the blackout areas
-affected_homes <- st_intersection(buildings, blackout_hwy)
+affected_homes <- st_filter(buildings, blackout_hwy)
 affected_home_count <- affected_homes |> st_drop_geometry() |> nrow()
 ```
 
-According to the `affected_home_count` variable, there are approximately **322,146 homes** that experienced the blackout. Now lets see a visualization of where those homes fall within Houston.
+According to the `affected_home_count` variable, there are approximately **161,046 homes** that experienced the blackout. Now lets see a visualization of where those homes fall within Houston.
 
 The following code creates a map of the affected homes in Houston:
 
@@ -260,12 +274,14 @@ The following code creates a map of the affected homes in Houston:
 #| warning: false
 # Map the homes in Houston that lost power
 tm_shape(affected_homes) +
-  tm_dots(fil = 'blue') +
+  tm_dots(col = "cornflowerblue", alpha = 0.3, size = 0.005) +
   tm_basemap("Esri.WorldGrayCanvas") +
-  tm_title("Map of all homes in Houston that experienced the blackout")
+  tm_title("Map of all homes in Houston that experienced the blackout") +
+  tm_scalebar(position = c("left", "bottom")) +
+  tm_compass(type = "arrow", position = c("right", "top"))
 ```
 
-Over 300,000 homes is no joke. If we account for there being at least three people in each home, that is over 1 million people that were left without power during one of the coldest storms of all time. And that is just in the Houston area. This storm plagued far more than just this area. As described in the about section, this storm raged from Mexico all the way to Canada. Who knows how many millions of people truly were left helpless?
+Over 150,000 homes is no joke. If we account for there being around 5 people in each home, that could mean over 1 million people that were left without power during one of the coldest storms of all time. And that is just in the Houston area. This storm plagued far more than just this area. As described in the about section, this storm raged from Mexico all the way to Canada. Who knows how many millions of people truly were left helpless?
 
 I briefly mentioned it earlier, but this case study is one that really benefits from the application of environmental justice principles. Our case study stops at just analyzing the spatial distribution of the homes that were affected, but it fails to encapsulate the type of people that were affected. Texas has a huge Hispanic population that is systematically marginalized. In high ethnic communities, resources are much harder to come by. One way we could take this study deeper would be to look at socioeconomic census data and visualize how the affected homes correlate to areas of environmental stress. 
 
@@ -285,45 +301,37 @@ houston_geoids <- c(
   "14000US48225950600",
   "14000US48225950700"
 )
+# Join poverty data to tract shapes, then keep tracts in the Houston study area
 acs_houston <- acs_texas |>
-  filter(GEOID %in% houston_geoids) |>
   clean_names() |>
   select(geoid, b17001e2, b17001e1) |>
   mutate(pct_pov = 100 * b17001e2 / b17001e1) |>
-  left_join(tracts, by = join_by(geoid == GEOID_Data)) |>
+  inner_join(tracts, by = join_by(geoid == GEOID_Data)) |>
   st_sf() |>
-  st_transform(crs = "EPSG:3083")
+  st_transform(crs = "EPSG:3083") |>
+  st_filter(st_transform(houston_bbox, crs = "EPSG:3083"))
 ```
 
 Now that we have the census tract data with the percent poverty per census tract, we can plot the spatial distribution of poverty in Houston. Additionally, we can plot all the homes affected by the blackout to see if there is a pattern within the distribution of homes in the blackout and their poverty status. 
 
 ```{r}
+#| warning: false
+#| code_fold: true
+#| code-summary: "Show the code"
 # Plot poverty census tracts and affected homes
 tm_shape(acs_houston) +
   tm_polygons(
     fill = "pct_pov",
-    fill.legend = tm_legend(title = "Percent Poverty")
+    fill.legend = tm_legend(title = "Percent Poverty", col = 'black', lwd = 1)
   ) +
+  tm_scalebar(position = c("left", "bottom")) +
+  tm_compass(type = "arrow", position = c("right", "top")) +
   tm_shape(affected_homes) +
-  tm_dots(fill = 'red') +
+  tm_dots(col = 'red', alpha = 0.03, size = 0.05) +
   tm_title('Poverty Status of Homes Affected by Blackout')
 ```
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+If we take alook at the map created above, we can observe a very interesting pattern. Within the center mass of homes in the blackout region, we can see a cluster in the north-east/east side of the urban area. Behind this cluster, there seems to be elevated poverty levels. As we disscussed in the previous section, this is where environmental justice principles may be applied. When a blackout like this happens, those with more infrastructure and resources can combat the cold much easier. For families that have no backup generators, nice warm clothes, or a car to heat up, a blackout like this can be extremely fatal. It is clear that the city of Houston, and the greater state of Texas, has to address these issues because nobody knows when the next blackout will happen. With El Nino conditions reaching historical highs, we must prepare for the worst and hope that these people never have to experience this ever again.
 
 #### Limitations:
 

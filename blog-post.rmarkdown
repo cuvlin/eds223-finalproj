@@ -1,0 +1,350 @@
+# EDS 223 Final Project: The (not so) Great Texas Freeze Blog Post
+
+Class: EDS 223\
+Author: [Calvin Fu](github.com/cuvlin)\
+Date: 02, December, 2026\
+GitHub Repository: [Final Project Repository](https://github.com/cuvlin/eds223-finalproj.git)
+
+------------------------------------------------------------------------
+
+![Power Lines Frozen in Texas, February 2021](images/frozen_texas.webp)
+
+## Snowmageddon: Extreme Winter Storms in Texas
+
+As someone who has lived a stones throw away from a Southern California beach for basically my entire life, it is very hard for me to conceptualize a winter storm that brings more than a rough drizzle. People from Southern California, including me, have a very skewed perspective on the rest of the United States. When I think of the North East, I can only imagine cold, desolate cities. When I think of Texas and the Southwest, I think of a scorching desert full of scorpions and tumbleweeds blowing across long, straight highways. However, this privileged perspective all changed for me in 2021 when I read about the horrible winter storms that were plaguing Texas.
+
+In February 2021, Texas faced its largest energy infrastructure failure in history. During the span of February 10-20, a series of three extreme winter storms raged across the entire state, leaving destruction in its wake. The worst of these three storms was called Winter Storm Uri, which occurred from February 13th to the 17th. Commonly known as "Snowmageddon", Uri froze parts of Northern Mexico all the way north to parts of Canada. Uri was classified as a category 3 "major" winter storm. Uri was characterized by 75 mph winds, -30 degree weather, several feet of snow, and most fatally, a series of violent tornadoes. These violent tornadoes reached wind speeds of up to 160 miles an hour and cost the lives of hundreds of Texas residents. Additionally, Uri and accompanying winter storms were responsible for upwards of 25 billion USD worth of damage ([Wikipedia 2026](https://en.wikipedia.org/wiki/February_13%E2%80%9317,_2021_North_American_winter_storm)). It is estimated that over 4 million Texans experienced blackouts due to this storm. Millions were left without food, water, or heat in some of the worst storms in Texas' history.
+
+Immediately following the incident, and after initial analysis, state officials claimed that the primary reason for the widespread blackout was due to wind turbines locking up due to freezing. However, after significantly more analysis, it was clear the infrastructural problem ran much deeper than that. In the 90s, in order to deregulate its energy market and keep power prices down, Texas pulled itself out of the two major national power grids. Therefore, when widespread power infrastructure failure took place due to poor quality and oversight, they were left with no backup power from the surrounding states. Texas had set itself up for failure without knowing-- and millions of Texans paid the price.
+
+## Research Question:
+
+> #### Using geospatial data, to what extent were homes affected by these blackouts in the Houston, Texas area?
+
+We just discussed the widespread effects that the winter storms had on all of Texas; however, with a study area that large its hard to think about how this storm may have affected individual homes. One really important topic for me, when applying environmental justice principles to geospatial analysis, is looking at pixels as more than just values. To me, it is important to understand the people that are living on the land that we are analyzing. Therefore, scaling down our data and looking at just the Houston area will allow us to visualize each affected home with much more detail.
+
+## Data:
+
+For this analysis, we are using three different data sources:
+
+\- **Night lights:** VIIRS VNP46A1 tiles h08v05 and h08v06 from NASA's LAADS DAAC.
+
+\- **Roads and homes:** OpenStreetMap highways and buildings for the Houston area, downloaded from Geofabrik.
+
+\- **Census data:** 2019 American Community Survey (5-year) tract data for Texas.
+
+The night lights dataset is remotely sensed satellite imagery. Each pixel of the night light images spans a 750 x 750-meter square. This dataset will allow us to look at the extent of city lights within Texas. This will be very helpful with visualizing the extent of the blackout. The roads, homes, and census data all are vector data. The roads and homes dataset contains geometries for all the roads and buildings within Texas. We filtered them down to just highways and houses so that we can later on quantify the number of homes that were affected by the blackout. The census data contains general socioeconomic and demographic data for each census tract in Texas. This will allow us to look deeper into the context of the homes in the blackout region of Houston.
+
+## Analysis:
+
+Before quantifying the number of homes that were affected by the blackout, it is really important to visualize the extent of the blackout. For this we are going to use the NASA VIIRS night lights data to look at the spatial extent of night lights both before and after Winter Storm Uri. The before image is from February 7th, and the after image is from February 16th. These were the only two images that we could gather that had a small enough cloud cover for visual and spatial analysis.
+
+The following code loads in all the packages and data:
+
+```{r}
+#| output: false
+#| warning: false
+#| code-fold: true
+#| code-summary: "Show the code"
+
+# Load in packages
+library(here)
+library(terra)
+library(sf)
+library(tmap)
+library(tidyverse)
+library(kableExtra)
+library(janitor)
+
+# Load in the Data
+
+# Temp Data
+pre_storm <- merge(
+  terra::rast(
+    '/Users/cuvlin/Documents/MEDS/eds223/eds223-finalproj/data/VNP46A1/VNP46A1.A2021038.h08v05.001.2021039064328.tif'
+  ),
+  terra::rast(
+    '/Users/cuvlin/Documents/MEDS/eds223/eds223-finalproj/data/VNP46A1/VNP46A1.A2021038.h08v06.001.2021039064329.tif'
+  )
+)
+
+# Temp Data
+post_storm <- merge(
+  terra::rast(
+    '/Users/cuvlin/Documents/MEDS/eds223/eds223-finalproj/data/VNP46A1/VNP46A1.A2021047.h08v05.001.2021048091106.tif'
+  ),
+  terra::rast(
+    '/Users/cuvlin/Documents/MEDS/eds223/eds223-finalproj/data/VNP46A1/VNP46A1.A2021047.h08v06.001.2021048091105.tif'
+  )
+)
+
+# Roads Data
+roads <- st_read(
+  '/Users/cuvlin/Documents/MEDS/eds223/eds223-finalproj/data/gis_osm_roads_free_1.gpkg',
+  query = "SELECT * FROM gis_osm_roads_free_1 WHERE fclass='motorway'"
+)
+
+# Buildings Data
+buildings <- st_read(
+  '/Users/cuvlin/Documents/MEDS/eds223/eds223-finalproj/data/gis_osm_buildings_a_free_1.gpkg',
+  query = "SELECT *
+FROM gis_osm_buildings_a_free_1 WHERE (type IS NULL AND name IS NULL) OR type 
+in ('residential', 'apartments', 'house', 'static_caravan', 'detached')"
+)
+
+# Census Data
+gdb <- '/Users/cuvlin/Documents/MEDS/eds223/eds223-finalproj/data/ACS_2019_5YR_TRACT_48_TEXAS.gdb'
+acs_texas <- st_read(gdb, layer = "X17_POVERTY")
+acs_meta <- st_read(gdb, layer = "TRACT_METADATA_2019")
+
+# Census Tracts
+tracts <- st_read(gdb, layer = "ACS_2019_5YR_TRACT_48_TEXAS")
+```
+
+The following code displays the before and after night lights images.
+
+```{r}
+#| warning: false
+#| code-fold: true
+#| code-summary: "Show the code"
+
+# Reproject CRS
+crs <- crs(pre_storm) # Set desired crs
+buildings <- st_transform(buildings, crs = crs)
+roads <- st_transform(roads, crs = crs)
+
+# Visualize the night lights data
+pre_map <- tm_shape(pre_storm) +
+  tm_raster(col.scale = tm_scale_continuous_log1p(values = "inferno")) +
+  tm_title('Night Lights Before Storm (2/07)') +
+  tm_layout(frame = FALSE) +
+  tm_legend_hide()
+post_map <- tm_shape(post_storm) +
+  tm_raster(col.scale = tm_scale_continuous_log1p(values = "inferno")) +
+  tm_title('Night Lights After Storm (2/16)') +
+  tm_layout(frame = FALSE) +
+  tm_legend_hide()
+tmap_arrange(pre_map, post_map, ncol = 2)
+```
+
+Taking a look at this plot, it is still pretty hard to determine the extent of the blackout. By simply looking at the map, one could say that there is almost no difference in the night lights before and after the storm. However, knowing what happened, we know that there definitely was a large blackout. Thankfully, these images are satellite images that were taken over the same place. This means that each pixel, in both photos, represents the same place in Texas. We can subtract one photo from the other to see the difference in light intensity between the two images. For regions that dropped more than 200 $nW / cm^2 sr^-2$, we will label it as regions that lost power during the storm. As mentioned in the data section above, each pixel of this image represents a 750-by-750-meter box. We are going to create a composite image that only keeps the regions where a pixel (or 750-meter-long box) lost power. This is going to be called a "blackout mask," and it will show us much more clearly what areas lost power.
+
+#### Creating blackout mask
+
+The following code creates the blackout mask. A change in night light intensity is considered a blackout if the intensity drops by more than 200 $nW / cm ^2 sr^-2$. We will be further cropping this blackout mask to be just showing the Houston area. It will be displayed side by side with the post-storm night lights photo so that you can see where the blackouts occured.
+
+```{r}
+#| warning: false
+#| code_fold: true
+#| code-summary: "Show the code"
+
+# Create raster of change in night lights
+delta_light <- pre_storm - post_storm
+
+# Reclassify difference raster using 200 as the threshold
+blackout_rcl <- matrix(
+  # reclassification matrix
+  c(-Inf, 200, NaN, 200, Inf, 1),
+  ncol = 3,
+  byrow = TRUE
+)
+blackout_mask <- as.factor(classify(delta_light, rcl = blackout_rcl)) # reclassification function
+
+# Vectorize the blackout mask
+blackout_vector <- st_as_sf(as.polygons(
+  blackout_mask,
+  aggregate = TRUE
+)) |>
+  st_make_valid()
+
+# Crop the blackout mask to the Houston area
+houston_bbox <- matrix(
+  c(
+    -96.5,
+    29,
+    -96.5,
+    30.5,
+    -94.5,
+    30.5,
+    -94.5,
+    29,
+    -96.5,
+    29
+  ),
+  ncol = 2,
+  byrow = TRUE
+) |>
+  list() |>
+  st_polygon() |>
+  st_sfc(crs = crs)
+
+blackout_cropped <- st_crop(blackout_vector, houston_bbox)
+lights_cropped <- crop(post_storm, houston_bbox)
+
+# Reproject cropped blackout to EPSG:3083
+blackout_cropped <- st_transform(blackout_cropped, crs = 'EPSG:3083')
+
+# Visualize the blackout mask night lights data
+blackout_map <- tm_shape(blackout_cropped) +
+  tm_polygons(col = 'cornflowerblue') +
+  tm_title('Blackout Mask') +
+  tm_layout(frame = FALSE) +
+  tm_legend_hide() +
+  tm_scalebar(position = c("left", "bottom")) +
+  tm_compass(type = "arrow", position = c("right", "top")) +
+  tm_basemap("Esri.WorldGrayCanvas")
+cropped_lights_map <- tm_shape(lights_cropped) +
+  tm_raster(col.scale = tm_scale_continuous_log1p(values = "inferno")) +
+  tm_title('Houston Night Lights After Storm (2/16)') +
+  tm_layout(frame = FALSE) +
+  tm_legend_hide()
+```
+
+```{r}
+#| label: fig-blackout
+#| fig-cap: "Houston night lights after the February 2021 storm (left) and the resulting blackout mask (right)."
+tmap_arrange(cropped_lights_map, blackout_map, ncol = 2)
+```
+
+
+#### Exclude highways from the cropped blackout mask
+
+As we described above, the blackout mask is created with pixels that lost a least 200 $nW / cm ^2 sr^-2$ of light intensity between the two images. There is no way, however, of us knowing if the areas that lost lights were all houses. For example, lots of highways lost all of their power, which would contribute to a loss light intensity. However, we are looking for homes that lost power, so we will use our highway geometry to subract all highways from our final blackout mask.
+
+```{r}
+#| warning: false
+#| code_fold: true
+#| code-summary: "Show the code"
+# Create shape with 200m buffer from all highways
+highways_buffer <- st_buffer(roads, dist = units::set_units(200, 'm')) |>
+  st_union()
+# Reproject to EPSG:3083
+highways_buffer <- st_transform(highways_buffer, crs = 'EPSG:3083')
+
+# Remove highway areas from the blackout vector
+blackout_hwy <- st_difference(blackout_cropped, highways_buffer)
+
+# Visualize the blackout mask night lights data
+blackout_map <- tm_shape(blackout_cropped) +
+  tm_polygons(col = 'cornflowerblue') +
+  tm_title('Blackout Mask') +
+  tm_layout(frame = FALSE) +
+  tm_legend_hide() +
+  tm_scalebar(position = c("left", "bottom")) +
+  tm_compass(type = "arrow", position = c("right", "top")) +
+  tm_basemap("Esri.WorldGrayCanvas")
+hwy_map <- tm_shape(blackout_hwy) +
+  tm_polygons(col = 'cornflowerblue') +
+  tm_title('Blackout Mask Without Highways') +
+  tm_layout(frame = FALSE) +
+  tm_legend_hide() +
+  tm_scalebar(position = c("left", "bottom")) +
+  tm_compass(type = "arrow", position = c("right", "top")) +
+  tm_basemap("Esri.WorldGrayCanvas")
+```
+
+```{r}
+#| label: fig-blackout_hwy
+#| fig-cap: "Blackout Region With Highways (left) vs. Blackout Region Without Highways (right)"
+tmap_arrange(blackout_map, hwy_map, ncol = 2)
+```
+
+Looking at these maps side by side, it is very clear that removing the highways was necessary. On the blackout mask without the highway, we can clearly see how keeping the highway in would make out final output seem like there was far more homes that lost power than there truly was. Now that we have a clean geometry for the region of the map where homes experienced blackouts, we can plot out homes geometry to see exactly what homes were affected, and how many there were
+
+#### Identify the number of homes likely impacted by blackouts
+
+As we just mentioned, we can use our homes geometries to count how many homes fall inside the "blackout" region that we created. The following chunk of code solves for how many individual houses falls within the blackout region:
+
+```{r}
+#| code_fold: true
+#| code-summary: "Show the code"
+#| warning: false
+# Reproject homes to the texas CRS, turn into centroid
+buildings <- st_transform(buildings, crs = 'EPSG:3083') |> st_centroid()
+# Find the number of homes in the blackout areas
+affected_homes <- st_filter(buildings, blackout_hwy)
+affected_home_count <- affected_homes |> st_drop_geometry() |> nrow()
+```
+
+According to the `affected_home_count` variable, there are approximately **161,046 homes** that experienced the blackout. Now lets see a visualization of where those homes fall within Houston.
+
+The following code creates a map of the affected homes in Houston:
+
+```{r}
+#| warning: false
+# Map the homes in Houston that lost power
+tm_shape(affected_homes) +
+  tm_dots(col = "cornflowerblue", alpha = 0.3, size = 0.005) +
+  tm_basemap("Esri.WorldGrayCanvas") +
+  tm_title("Map of all homes in Houston that experienced the blackout") +
+  tm_scalebar(position = c("left", "bottom")) +
+  tm_compass(type = "arrow", position = c("right", "top"))
+```
+
+Over 150,000 homes is no joke. If we account for there being around 5 people in each home, that could mean over 1 million people that were left without power during one of the coldest storms of all time. And that is just in the Houston area. This storm plagued far more than just this area. As described in the about section, this storm raged from Mexico all the way to Canada. Who knows how many millions of people truly were left helpless?
+
+I briefly mentioned it earlier, but this case study is one that really benefits from the application of environmental justice principles. Our case study stops at just analyzing the spatial distribution of the homes that were affected, but it fails to encapsulate the type of people that were affected. Texas has a huge Hispanic population that is systematically marginalized. In high ethnic communities, resources are much harder to come by. One way we could take this study deeper would be to look at socioeconomic census data and visualize how the affected homes correlate to areas of environmental stress. 
+
+By using the American Community Survey data for Texas Census tracts, we can visualize many difference socioeconomic factors. For our analysis, we only need the census data for the Houston area. The `GEOID` for the 7 census tracts that are within Houston County are "14000US48225950100", "14000US48225950200", "14000US48225950300", "14000US48225950400", "14000US48225950500", "14000US48225950600", and "14000US48225950700". Additionally, using the metadata provided in the dataset, we chose columns `B17001e1` and `B17001e2` because it allows us to calculate the poverty level for each census tracts. Finally, we will have to reproject to the Texas CRS.
+
+```{r}
+#| warning: false
+#| code_fold: true
+#| code-summary: "Show the code"
+# Filter ACS data to Houston
+houston_geoids <- c(
+  "14000US48225950100",
+  "14000US48225950200",
+  "14000US48225950300",
+  "14000US48225950400",
+  "14000US48225950500",
+  "14000US48225950600",
+  "14000US48225950700"
+)
+# Join poverty data to tract shapes, then keep tracts in the Houston study area
+acs_houston <- acs_texas |>
+  clean_names() |>
+  select(geoid, b17001e2, b17001e1) |>
+  mutate(pct_pov = 100 * b17001e2 / b17001e1) |>
+  inner_join(tracts, by = join_by(geoid == GEOID_Data)) |>
+  st_sf() |>
+  st_transform(crs = "EPSG:3083") |>
+  st_filter(st_transform(houston_bbox, crs = "EPSG:3083"))
+```
+
+Now that we have the census tract data with the percent poverty per census tract, we can plot the spatial distribution of poverty in Houston. Additionally, we can plot all the homes affected by the blackout to see if there is a pattern within the distribution of homes in the blackout and their poverty status. 
+
+```{r}
+#| warning: false
+#| code_fold: true
+#| code-summary: "Show the code"
+# Plot poverty census tracts and affected homes
+tm_shape(acs_houston) +
+  tm_polygons(
+    fill = "pct_pov",
+    fill.legend = tm_legend(title = "Percent Poverty", col = 'black', lwd = 1)
+  ) +
+  tm_scalebar(position = c("left", "bottom")) +
+  tm_compass(type = "arrow", position = c("right", "top")) +
+  tm_shape(affected_homes) +
+  tm_dots(col = 'red', alpha = 0.03, size = 0.05) +
+  tm_title('Poverty Status of Homes Affected by Blackout')
+```
+
+If we take alook at the map created above, we can observe a very interesting pattern. Within the center mass of homes in the blackout region, we can see a cluster in the north-east/east side of the urban area. Behind this cluster, there seems to be elevated poverty levels. As we disscussed in the previous section, this is where environmental justice principles may be applied. When a blackout like this happens, those with more infrastructure and resources can combat the cold much easier. For families that have no backup generators, nice warm clothes, or a car to heat up, a blackout like this can be extremely fatal. It is clear that the city of Houston, and the greater state of Texas, has to address these issues because nobody knows when the next blackout will happen. With El Nino conditions reaching historical highs, we must prepare for the worst and hope that these people never have to experience this ever again.
+
+#### Limitations:
+
+When using remote sensing data, it is really important to keep in mind that all of our "data" is a proxy– it is not ground truth. We estimate the number and spatial distributions of homes from night light data. As we mentioned earlier, the spatial resolution (size of each pixel) of this dataset is almost a full square kilometer. That leaves a huge margin of error for how many homes are actually encapsulated by the blackout mask.
+
+## References
+
+git February 13–17, 2021 North American winter storm. (2026, November 24). In *Wikipedia*. <https://en.wikipedia.org/wiki/February_13%E2%80%9317,_2021_North_American_winter_storm>
+
+Harden, J. D. (2018, February 26). Five maps illustrate Houston's racial-ethnic breakdown by neighborhood. *Houston Chronicle*. <https://www.chron.com/houston/article/Five-maps-illustrating-Houston-s-racial-breakdown-12711221.php>
+
+Rader, M. T. (n.d.). *Snow on power lines* \[Photograph\]. Licensed under CC BY-SA 4.0. In YCC Team, People of color disproportionately lost power during 2021 Texas freeze. *Yale Climate Connections*. <https://yaleclimateconnections.org/2022/04/people-of-color-disproportionately-lost-power-during-2021-texas-freeze/>
+
+2021 Texas power crisis. (2026, November 23). In *Wikipedia*. <https://en.wikipedia.org/wiki/2021_Texas_power_crisis>
+
+YCC Team. (2022, April 19). People of color disproportionately lost power during 2021 Texas freeze. *Yale Climate Connections*. <https://yaleclimateconnections.org/2022/04/people-of-color-disproportionately-lost-power-during-2021-texas-freeze/>
