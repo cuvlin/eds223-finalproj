@@ -54,8 +54,11 @@ library(sf)
 library(tmap)
 library(tidyverse)
 library(kableExtra)
+library(janitor)
 
 # Load in the Data
+
+# Temp Data
 pre_storm <- merge(
   terra::rast(
     '/Users/cuvlin/Documents/MEDS/eds223/eds223-finalproj/data/VNP46A1/VNP46A1.A2021038.h08v05.001.2021039064328.tif'
@@ -63,8 +66,9 @@ pre_storm <- merge(
   terra::rast(
     '/Users/cuvlin/Documents/MEDS/eds223/eds223-finalproj/data/VNP46A1/VNP46A1.A2021038.h08v06.001.2021039064329.tif'
   )
-) # Scale factor to turn from datanumber into reflectance
+)
 
+# Temp Data
 post_storm <- merge(
   terra::rast(
     '/Users/cuvlin/Documents/MEDS/eds223/eds223-finalproj/data/VNP46A1/VNP46A1.A2021047.h08v05.001.2021048091106.tif'
@@ -72,19 +76,29 @@ post_storm <- merge(
   terra::rast(
     '/Users/cuvlin/Documents/MEDS/eds223/eds223-finalproj/data/VNP46A1/VNP46A1.A2021047.h08v06.001.2021048091105.tif'
   )
-) # Scale factor to turn from datanumber into reflectance
+)
 
+# Roads Data
 roads <- st_read(
   '/Users/cuvlin/Documents/MEDS/eds223/eds223-finalproj/data/gis_osm_roads_free_1.gpkg',
   query = "SELECT * FROM gis_osm_roads_free_1 WHERE fclass='motorway'"
 )
 
+# Buildings Data
 buildings <- st_read(
   '/Users/cuvlin/Documents/MEDS/eds223/eds223-finalproj/data/gis_osm_buildings_a_free_1.gpkg',
   query = "SELECT *
 FROM gis_osm_buildings_a_free_1 WHERE (type IS NULL AND name IS NULL) OR type 
 in ('residential', 'apartments', 'house', 'static_caravan', 'detached')"
 )
+
+# Census Data
+gdb <- '/Users/cuvlin/Documents/MEDS/eds223/eds223-finalproj/data/ACS_2019_5YR_TRACT_48_TEXAS.gdb'
+acs_texas <- st_read(gdb, layer = "X17_POVERTY")
+acs_meta <- st_read(gdb, layer = "TRACT_METADATA_2019")
+
+# Census Tracts
+tracts <- st_read(gdb, layer = "ACS_2019_5YR_TRACT_48_TEXAS")
 ```
 
 The following code displays the before and after night lights images.
@@ -172,17 +186,18 @@ blackout_cropped <- st_transform(blackout_cropped, crs = 'EPSG:3083')
 
 # Visualize the blackout mask night lights data
 blackout_map <- tm_shape(blackout_cropped) +
-  tm_polygons(col.scale = tm_scale_continuous_log1p(values = "inferno")) +
+  tm_polygons(col = 'cornflowerblue')) +
   tm_title('Blackout Mask') +
   tm_layout(frame = FALSE) +
   tm_legend_hide() +
-  tm_basemap("OpenStreetMap")
+  tm_basemap("Esri.WorldGrayCanvas")
 cropped_lights_map <- tm_shape(lights_cropped) +
   tm_raster(col.scale = tm_scale_continuous_log1p(values = "inferno")) +
   tm_title('Houston Night Lights After Storm (2/16)') +
   tm_layout(frame = FALSE) +
   tm_legend_hide()
-tmap_arrange(cropped_lights_map, blackout_map, ncol = 2)
+tmap_arrange(cropped_lights_map, blackout_map, ncol = 2) +
+  tm_title('Night Lights vs. Blackout Coverage')
 
 ```
 
@@ -201,22 +216,23 @@ highways_buffer <- st_buffer(roads, dist = units::set_units(200, 'm')) |>
 highways_buffer <- st_transform(highways_buffer, crs = 'EPSG:3083')
 
 # Remove highway areas from the blackout vector
-blackout_hwy <- st_difference(blackout_cropped, highways_buffer)
+blackout_hwy <- st_difference(blackout_cropped, highways_buffer) |> st_union()
 
 # Visualize the blackout mask night lights data
 blackout_map <- tm_shape(blackout_cropped) +
-  tm_polygons(col.scale = tm_scale_continuous_log1p(values = "inferno")) +
+  tm_polygons(col = 'cornflowerblue') +
   tm_title('Blackout Mask') +
   tm_layout(frame = FALSE) +
   tm_legend_hide() +
-  tm_basemap("OpenStreetMap")
+  tm_basemap("Esri.WorldGrayCanvas")
 hwy_map <- tm_shape(blackout_hwy) +
-  tm_polygons(col.scale = tm_scale_continuous_log1p(values = "inferno")) +
+  tm_polygons(col = 'cornflowerblue') +
   tm_title('Blackout Mask Without Highways') +
   tm_layout(frame = FALSE) +
   tm_legend_hide() +
-  tm_basemap("OpenStreetMap")
-tmap_arrange(blackout_map, hwy_map, ncol = 2)
+  tm_basemap("Esri.WorldGrayCanvas")
+tmap_arrange(blackout_map, hwy_map, ncol = 2) +
+  tm_title("Blackout Map With and Without Highways")
 ```
 
 Looking at these maps side by side, it is very clear that removing the highways was necessary. On the blackout mask without the highway, we can clearly see how keeping the highway in would make out final output seem like there was far more homes that lost power than there truly was. Now that we have a clean geometry for the region of the map where homes experienced blackouts, we can plot out homes geometry to see exactly what homes were affected, and how many there were
@@ -226,6 +242,8 @@ Looking at these maps side by side, it is very clear that removing the highways 
 As we just mentioned, we can use our homes geometries to count how many homes fall inside the "blackout" region that we created. The following chunk of code solves for how many individual houses falls within the blackout region:
 
 ```{r}
+#| code_fold: true
+#| code-summary: "Show the code"
 #| warning: false
 # Reproject homes to the texas CRS
 buildings <- st_transform(buildings, crs = 'EPSG:3083')
@@ -242,19 +260,83 @@ The following code creates a map of the affected homes in Houston:
 #| warning: false
 # Map the homes in Houston that lost power
 tm_shape(affected_homes) +
-  tm_polygons(col = 'blue') +
-  tm_basemap('OpenTopoMap') +
+  tm_dots(fil = 'blue') +
+  tm_basemap("Esri.WorldGrayCanvas") +
   tm_title("Map of all homes in Houston that experienced the blackout")
 ```
 
-## Houston, we have a problem...
-
 Over 300,000 homes is no joke. If we account for there being at least three people in each home, that is over 1 million people that were left without power during one of the coldest storms of all time. And that is just in the Houston area. This storm plagued far more than just this area. As described in the about section, this storm raged from Mexico all the way to Canada. Who knows how many millions of people truly were left helpless?
 
-I briefly mentioned it earlier, but this case study is one that really benefits from the application of environmental justice principles. Our case study stops at just analyzing the spatial distribution of the homes that were affected, but it fails to encapsulate the type of people that were affected. Texas has a huge Hispanic population that is systematically marginalized. In high ethnic communities, resources are much harder to come by. One way we could take this study deeper would be to look at socioeconomic census data and visualize how the affected homes correlate to areas of environmental stress.
+I briefly mentioned it earlier, but this case study is one that really benefits from the application of environmental justice principles. Our case study stops at just analyzing the spatial distribution of the homes that were affected, but it fails to encapsulate the type of people that were affected. Texas has a huge Hispanic population that is systematically marginalized. In high ethnic communities, resources are much harder to come by. One way we could take this study deeper would be to look at socioeconomic census data and visualize how the affected homes correlate to areas of environmental stress. 
+
+By using the American Community Survey data for Texas Census tracts, we can visualize many difference socioeconomic factors. For our analysis, we only need the census data for the Houston area. The `GEOID` for the 7 census tracts that are within Houston County are "14000US48225950100", "14000US48225950200", "14000US48225950300", "14000US48225950400", "14000US48225950500", "14000US48225950600", and "14000US48225950700". Additionally, using the metadata provided in the dataset, we chose columns `B17001e1` and `B17001e2` because it allows us to calculate the poverty level for each census tracts. Finally, we will have to reproject to the Texas CRS.
+
+```{r}
+#| warning: false
+#| code_fold: true
+#| code-summary: "Show the code"
+# Filter ACS data to Houston
+houston_geoids <- c(
+  "14000US48225950100",
+  "14000US48225950200",
+  "14000US48225950300",
+  "14000US48225950400",
+  "14000US48225950500",
+  "14000US48225950600",
+  "14000US48225950700"
+)
+acs_houston <- acs_texas |>
+  filter(GEOID %in% houston_geoids) |>
+  clean_names() |>
+  select(geoid, b17001e2, b17001e1) |>
+  mutate(pct_pov = 100 * b17001e2 / b17001e1) |>
+  left_join(tracts, by = join_by(geoid == GEOID_Data)) |>
+  st_sf() |>
+  st_transform(crs = "EPSG:3083")
+```
+
+Now that we have the census tract data with the percent poverty per census tract, we can plot the spatial distribution of poverty in Houston. Additionally, we can plot all the homes affected by the blackout to see if there is a pattern within the distribution of homes in the blackout and their poverty status. 
+
+```{r}
+# Plot poverty census tracts and affected homes
+tm_shape(acs_houston) +
+  tm_polygons(
+    fill = "pct_pov",
+    fill.legend = tm_legend(title = "Percent Poverty")
+  ) +
+  tm_shape(affected_homes) +
+  tm_dots(fill = 'red') +
+  tm_title('Poverty Status of Homes Affected by Blackout')
+```
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 #### Limitations:
 
 When using remote sensing data, it is really important to keep in mind that all of our "data" is a proxy– it is not ground truth. We estimate the number and spatial distributions of homes from night light data. As we mentioned earlier, the spatial resolution (size of each pixel) of this dataset is almost a full square kilometer. That leaves a huge margin of error for how many homes are actually encapsulated by the blackout mask.
 
-#### References
+## References
+
+git February 13–17, 2021 North American winter storm. (2026, November 24). In *Wikipedia*. <https://en.wikipedia.org/wiki/February_13%E2%80%9317,_2021_North_American_winter_storm>
+
+Harden, J. D. (2018, February 26). Five maps illustrate Houston's racial-ethnic breakdown by neighborhood. *Houston Chronicle*. <https://www.chron.com/houston/article/Five-maps-illustrating-Houston-s-racial-breakdown-12711221.php>
+
+Rader, M. T. (n.d.). *Snow on power lines* \[Photograph\]. Licensed under CC BY-SA 4.0. In YCC Team, People of color disproportionately lost power during 2021 Texas freeze. *Yale Climate Connections*. <https://yaleclimateconnections.org/2022/04/people-of-color-disproportionately-lost-power-during-2021-texas-freeze/>
+
+2021 Texas power crisis. (2026, November 23). In *Wikipedia*. <https://en.wikipedia.org/wiki/2021_Texas_power_crisis>
+
+YCC Team. (2022, April 19). People of color disproportionately lost power during 2021 Texas freeze. *Yale Climate Connections*. <https://yaleclimateconnections.org/2022/04/people-of-color-disproportionately-lost-power-during-2021-texas-freeze/>
